@@ -1,0 +1,2 @@
+openai>=1.40
+prompt_toolkit>=3.0.36
