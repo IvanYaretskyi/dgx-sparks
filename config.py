@@ -1,56 +1,50 @@
-"""Configuration defaults for jetson_duo.
+"""Configuration for the agent swarm (swarm.py / swarm_tui.py).
 
-Defaults are tuned for a Jetson Orin Nano 8GB (JetPack 6.x): one vLLM server,
-small context window, at most two concurrent sequences (one per agent).
+One orchestrator model plans, reviews and writes the final answer. The swarm agents all
+share a second vLLM server, which batches their N parallel requests.
 """
-from dataclasses import dataclass, field
-from typing import List
+from dataclasses import dataclass
 
 
 @dataclass
-class ServerConfig:
-    # 4-bit (AWQ / W4A16) Qwen3.5-4B checkpoint used in NVIDIA's Jetson vLLM recipes.
-    model: str = "cyankiwi/Qwen3.5-4B-AWQ-4bit"
-    # Name the client uses to address the model (decoupled from the HF repo id).
-    served_name: str = "duo-qwen"
-    # NVIDIA's prebuilt vLLM image for Jetson Orin (sm_87, includes CUDA/PyTorch).
-    image: str = "ghcr.io/nvidia-ai-iot/vllm:latest-jetson-orin"
-    container_name: str = "jetson-duo-vllm"
-    host: str = "127.0.0.1"
-    port: int = 8000
+class SwarmConfig:
+    orch_url: str = "http://127.0.0.1:8001/v1"
+    orch_model: str = "orchestrator"     # --served-model-name of the orchestrator server
+    worker_url: str = "http://127.0.0.1:8002/v1"
+    worker_model: str = "worker"         # --served-model-name of the worker server
 
-    # Orin Nano has 8GB *unified* memory shared by OS + CPU + GPU, and vLLM refuses to start
-    # unless this fraction of 7.43GiB is free at launch. The weights alone take ~3.2GiB, so
-    # below ~0.7 there's no room left for the KV cache. Free memory first (see README).
-    gpu_memory_utilization: float = 0.75
-    max_model_len: int = 4096
-    max_num_seqs: int = 2               # two agents -> at most two live sequences
-    max_num_batched_tokens: int = 1024  # smaller prefill chunks -> lower peak memory
-    enforce_eager: bool = False         # True disables CUDA graphs: less memory, slower
-    text_only: bool = True              # don't reserve memory for the vision encoder
-
-    use_sudo: bool = False              # prefix docker commands with sudo
-    hf_cache: str = "~/.cache/huggingface"
-    startup_timeout: float = 1800.0     # first run pulls the image and downloads ~4GB
-    keep_running: bool = False          # leave the container up when the program exits
-    extra_args: List[str] = field(default_factory=list)
-    log_path: str = "vllm_server.log"
-
-    @property
-    def base_url(self) -> str:
-        return f"http://{self.host}:{self.port}/v1"
+    n_agents: int = 8                    # parallel agents (worker server needs --max-num-seqs >= this)
+    max_rounds: int = 3                  # work/review rounds before the final answer
+    orch_max_tokens: int = 3072          # plan / review JSON (x3 when thinking)
+    worker_max_tokens: int = 2048        # per agent, per round
+    final_max_tokens: int = 6144         # final synthesis
+    orch_thinking: bool = True           # reasoning for plan and review (the final answer never thinks)
+    worker_thinking: bool = False        # reasoning mode for the agents
+    review_chars_per_agent: int = 8000   # how much of each agent's output the orchestrator reads
+    reference_chars: int = 6000          # how much of another agent's work an agent gets as reference
+    runs_dir: str = "runs"
 
 
-@dataclass
-class DebateConfig:
-    max_rounds: int = 2            # debate rounds after the independent opening answers
-    max_tokens_per_turn: int = 512
-    max_tokens_final: int = 768
-    thinking: bool = False         # Qwen3.5 thinking mode (much slower on an Orin Nano)
-    show_thinking: bool = False    # print reasoning tokens when thinking is on
-    history_exchanges: int = 3     # earlier request/answer pairs the agents can see
-    synthesizer: int = 0           # index of the agent that writes the final answer
-
+SWARM_PRESETS = {
+    # Two vllm-metal servers on a 32 GB Apple Silicon Mac (see serve_mac.sh): Qwen3-14B
+    # orchestrator with a 16K context, Qwen3.5-9B workers. 8 agents x 3000 chars is ~6K
+    # tokens of review input, which leaves room for the prompt and the reply.
+    "mac": SwarmConfig(
+        review_chars_per_agent=3000,
+        reference_chars=3000,
+        worker_max_tokens=2048,
+        final_max_tokens=4096,
+    ),
+    # Two vLLM containers on one DGX Spark (see serve_spark.sh). Replace the host with the
+    # Spark's IP, or use an SSH tunnel and keep 127.0.0.1.
+    "spark": SwarmConfig(
+        orch_max_tokens=4096,
+        worker_max_tokens=4096,
+        final_max_tokens=12288,
+        review_chars_per_agent=16000,
+        reference_chars=12000,
+    ),
+}
 
 # Qwen-recommended sampling settings (top_k is passed via extra_body for vLLM).
 SAMPLING_NON_THINKING = dict(temperature=0.7, top_p=0.8, top_k=20, presence_penalty=1.0)
