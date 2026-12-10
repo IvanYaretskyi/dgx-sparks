@@ -14,9 +14,18 @@ class SwarmConfig:
     worker_model: str = "worker"         # --served-model-name of the worker server
 
     n_agents: int = 8                    # parallel agents (worker server needs --max-num-seqs >= this)
-    max_rounds: int = 3                  # work/review rounds before the final answer
+    # Stopping rules. The run normally ends when every agent is idle and nothing awaits review.
+    # The limits below stop it from running forever; after a limit the swarm finishes with the
+    # best work so far and lists the unresolved issues in the final answer.
+    max_agent_reviews: int = 3           # orchestrator reviews per agent; later runs are accepted unreviewed
+    max_reviews: int = 15                # orchestrator reviews in total
+    deadline_s: int = 900                # wall-clock limit for working + reviewing (seconds)
+    stall_limit: int = 3                 # consecutive agent runs with unchanged output before stopping reviews
+    max_autofix: int = 1                 # per agent: re-runs triggered by a failed automatic check (no orchestrator)
+    orch_parallel: int = 1               # concurrent orchestrator reviews of unrelated agents (server --max-num-seqs)
+    debounce_s: float = 1.0              # wait this long after an agent finishes so simultaneous finishes share a review
     orch_max_tokens: int = 3072          # plan / review JSON (x3 when thinking)
-    worker_max_tokens: int = 2048        # per agent, per round
+    worker_max_tokens: int = 2048        # per agent, per run
     final_max_tokens: int = 6144         # final synthesis
     orch_thinking: bool = True           # reasoning for plan and review (the final answer never thinks)
     worker_thinking: bool = False        # reasoning mode for the agents
