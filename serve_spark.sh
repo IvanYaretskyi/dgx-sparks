@@ -23,7 +23,7 @@ ORCH_LEN="${ORCH_LEN:-65536}"
 
 WORKER_MODEL="${WORKER_MODEL:-nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4}"
 WORKER_DRAFT="${WORKER_DRAFT:-nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4-DSpark}"
-WORKER_MEM="${WORKER_MEM:-0.40}"
+WORKER_MEM="${WORKER_MEM:-0.35}"
 WORKER_LEN="${WORKER_LEN:-32768}"
 
 docker_run() {  # name port, then vllm serve args
@@ -70,7 +70,7 @@ case "${1:-start}" in
       --speculative_config.method dspark \
       --speculative_config.model "$WORKER_DRAFT" \
       --speculative_config.num_speculative_tokens 4 \
-      --mamba-cache-mode align --enable-prefix-caching \
+      --enable-prefix-caching \
       --reasoning-parser nemotron_v3
     wait_ready worker 8002
     ;;
