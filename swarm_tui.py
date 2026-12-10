@@ -1,7 +1,7 @@
 """Textual front end for the agent swarm: same loop as swarm.py, different display.
 
     python swarm_tui.py "Write a small Python CLI todo app with pytest tests"
-    python swarm_tui.py --preset spark --agents 8 --rounds 3 "..."
+    python swarm_tui.py --preset spark --agents 8 --max-reviews 15 "..."
 
 Keys: 1-8 zoom into an agent, 0 zooms into the orchestrator, Esc returns to the grid,
 q quits (an unfinished run is aborted and logged to runs/<ts>/error.txt). Scroll any tile
@@ -18,7 +18,9 @@ from textual.binding import Binding
 from textual.containers import Grid, VerticalScroll
 from textual.widgets import Footer, Static
 
-from swarm import STATUS_STYLE, Pane, Swarm, new_swarm, parse_cli, print_result, run_recorded
+from swarmlib.cli import new_swarm, parse_cli, print_result, run_recorded
+from swarmlib.engine import Swarm
+from swarmlib.models import STATUS_STYLE, Pane
 
 TAIL_CHARS = 12000  # how much of each pane's text a tile keeps (scroll-back)
 
@@ -122,7 +124,7 @@ class SwarmApp(App):
         self.header.update(Text.assemble(
             (" SWARM ", "bold black on bright_white"), " ",
             (textwrap.shorten(s.task, max(20, self.size.width // 2)), "bold"),
-            f"  ·  round {s.round}/{s.rounds}  ·  ", (s.phase, "bold yellow"),
+            f"  ·  review {s.reviews}/{s.max_reviews}  ·  ", (s.phase, "bold yellow"),
             f"  ·  {len(running)} running  ·  {total:.0f} tok/s total"))
         self.orch_tile.sync()
         for t in self.tiles:
